@@ -96,9 +96,12 @@ $("find").onclick=async()=>{
   const q=$("q").value.trim(),n=cur;if(!q)return;
   $("msg").textContent="Searching…";$("hits").replaceChildren();
   try{
-    const list=await itunes("/search?entity=album&limit=10&term="+encodeURIComponent(q));
+    const list=await itunes("/search?entity=album&limit=50&term="+encodeURIComponent(q));
     if(n!==cur)return;
     $("msg").textContent=list.length?"Tap your album to save it to this slot.":"No match found. Try the artist name too, or type the details below.";
+    const norm=x=>(x||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim(),want=norm(q);
+    const score=a=>{const t=norm(a.collectionName);return t===want?0:t.startsWith(want)?1:t&&want.includes(t)?2:3};
+    list.sort((x,y)=>score(x)-score(y));
     for(const a of list){
       const b=el("button","slot"),i=el("img"),t=el("span","t",a.collectionName);
       i.src=a.artworkUrl100;i.alt="";t.append(el("small","",a.artistName+", "+(a.releaseDate||"").slice(0,4)+", "+a.trackCount+" tracks"));
