@@ -39,7 +39,7 @@ dialog div>*{margin:0 0 10px}label{display:block;font-weight:600}
 <dialog id="dlg"><div>
 <button id="close">Back to all slots</button>
 <h1 id="head"></h1>
-<label>Search for an album<input id="q" type="search" placeholder="Album and artist"></label>
+<label>Search for an album<input id="q" type="search" placeholder="Album and artist, or paste an Apple Music link"></label>
 <button id="find">Search</button>
 <p id="msg" role="status"></p>
 <div id="hits"></div>
@@ -96,7 +96,20 @@ $("find").onclick=async()=>{
   const q=$("q").value.trim(),n=cur;if(!q)return;
   $("msg").textContent="Searching…";$("hits").replaceChildren();
   try{
-    const list=await itunes("/search?entity=album&limit=50&term="+encodeURIComponent(q));
+    const link=q.match(/music\.apple\.com\/([a-z]{2})\/album\/(?:[^\/?\s]+\/)?(\d+)/i);
+    if(link){
+      const found=(await itunes("lookup?entity=song&limit=200&country="+link[1]+"&id="+link[2])).find(r=>r.wrapperType==="collection");
+      if(n!==cur)return;
+      if(found)return pick(found,n,link[1]);
+      $("msg").textContent="Couldn’t read that link. Copy the album’s link again from Apple Music.";return;
+    }
+    const term=encodeURIComponent(q);
+    const [albums,songs]=await Promise.all(["album","song"].map(e=>itunes("/search?entity="+e+"&limit="+(e==="song"?200:50)+"&term="+term)));
+    const seen=new Set(),list=[];
+    for(const r of [...albums,...songs]){
+      if(!r.collectionId||seen.has(r.collectionId))continue;seen.add(r.collectionId);
+      list.push({...r,artistName:r.collectionArtistName||r.artistName});
+    }
     if(n!==cur)return;
     $("msg").textContent=list.length?"Tap your album to save it to this slot.":"No match found. Try the artist name too, or type the details below.";
     const norm=x=>(x||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim(),want=norm(q);
@@ -109,10 +122,10 @@ $("find").onclick=async()=>{
     }
   }catch(e){$("msg").textContent="Search didn’t work. Check your connection and try again in a minute."}
 };
-async function pick(a,n){
+async function pick(a,n,country="us"){
   $("msg").textContent="Getting tracks…";
   try{
-    const songs=(await itunes("lookup?entity=song&limit=200&id="+a.collectionId)).filter(r=>r.wrapperType==="track")
+    const songs=(await itunes("lookup?entity=song&limit=200&country="+country+"&id="+a.collectionId)).filter(r=>r.wrapperType==="track")
       .sort((x,y)=>x.discNumber-y.discNumber||x.trackNumber-y.trackNumber);
     if(n!==cur||!$("dlg").open)return;
     const use=list=>{
